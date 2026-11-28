@@ -45,6 +45,12 @@ services:
         sync: false          # set with TRADEIQ_AUTH_USER; browser prompts once, then remembers it
       - key: TRADEIQ_AUTH_TOKEN
         sync: false          # optional alternative: scripts use Authorization: Bearer <token>
+      - key: SENDGRID_API_KEY
+        sync: false          # enter in Render dashboard -- required for daily digest email
+      - key: SENDGRID_FROM_EMAIL
+        sync: false          # verified sender address in your SendGrid account
+      - key: ALERT_EMAIL
+        sync: false          # recipient address for the daily digest
       - key: DB_PATH
         value: /tmp/trading.db   # only used if DATABASE_URL is not set (local dev fallback)
       - key: PYTHON_VERSION

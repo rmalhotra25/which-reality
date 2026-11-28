@@ -305,6 +305,26 @@ def run_champion_outcome_job() -> None:
         db.close()
 
 
+def run_daily_digest_job() -> None:
+    """Send the daily options digest email -- fires after the morning wheel scanner run."""
+    import datetime as _dt
+
+    today_eastern = _dt.datetime.now(EASTERN).date()
+    if not is_trading_day(today_eastern):
+        logger.info("Scheduler: skipping daily digest -- not a trading day")
+        return
+    logger.info("Scheduler: sending daily digest email")
+    from database import SessionLocal
+    from services.email_service import send_daily_digest
+    db = SessionLocal()
+    try:
+        send_daily_digest(db)
+    except Exception as e:
+        logger.error("Daily digest failed: %s", e, exc_info=True)
+    finally:
+        db.close()
+
+
 def run_wheel_scanner_job() -> None:
     """Run the wheel put + call scanner after market open and mid-afternoon.
 
@@ -584,6 +604,15 @@ def start_scheduler() -> BackgroundScheduler:
         run_champion_outcome_job,
         CronTrigger(day_of_week="mon-fri", hour=8, minute=15, timezone=EASTERN),
         id="champion_outcome_daily",
+        replace_existing=True,
+        misfire_grace_time=1800,
+    )
+
+    # Daily 10:45 AM Eastern -- digest email (after 10:30 wheel scanner, data fresh)
+    scheduler.add_job(
+        run_daily_digest_job,
+        CronTrigger(day_of_week="mon-fri", hour=10, minute=45, timezone=EASTERN),
+        id="daily_digest_email",
         replace_existing=True,
         misfire_grace_time=1800,
     )

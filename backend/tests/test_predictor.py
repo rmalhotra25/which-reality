@@ -162,9 +162,77 @@ def test_fetch_market_data_unknown_ticker_404(monkeypatch):
 
     monkeypatch.setattr(polygon_client, "get_ticker_snapshot", lambda t: {})
     monkeypatch.setattr(polygon_client, "get_ticker_details", lambda t: {})
+    monkeypatch.setattr(polygon_client, "get_dated_closes",
+                        lambda t, days=380: [])
     with pytest.raises(pred.PredictorError) as exc:
         pred.fetch_market_data("ZZZZ")
     assert exc.value.status_code == 404
+
+
+def _mock_polygon(monkeypatch, snapshot, details, dated_closes):
+    from services import polygon_client
+
+    monkeypatch.setattr(polygon_client, "get_ticker_snapshot",
+                        lambda t: snapshot)
+    monkeypatch.setattr(polygon_client, "get_ticker_details",
+                        lambda t: details)
+    monkeypatch.setattr(polygon_client, "get_financials", lambda t: {})
+    monkeypatch.setattr(polygon_client, "get_dated_closes",
+                        lambda t, days=380: dated_closes)
+
+
+def test_snapshot_empty_falls_back_to_latest_daily_close(monkeypatch):
+    from datetime import date, timedelta
+
+    closes = [(date(2026, 12, 10) - timedelta(days=i), 100.0 + i)
+              for i in range(30, -1, -1)]
+    # Live failure mode: snapshot zeroed, details fine, aggregates fine.
+    _mock_polygon(
+        monkeypatch,
+        snapshot={"price": 0, "prev_close": 0},
+        details={"name": "Amazon.com, Inc.", "market_cap": 1.0,
+                 "shares_outstanding": None, "sic_description": "Retail"},
+        dated_closes=closes,
+    )
+    data = pred.fetch_market_data("AMZN")
+    assert data["current_price"] == 100.0
+    assert data["data_as_of"] == "2026-12-10"
+    assert "latest daily close" in data["price_note"]
+    assert "2026-12-10" in data["price_note"]
+    # The note reaches the response limitations and the Claude prompt.
+    out = pred.run_predictor(
+        "AMZN", fetch_fn=lambda t: data,
+        claude_fn=lambda s, u: json.dumps(_model()))
+    assert any("latest daily close" in n for n in out["data_limitations"])
+    assert "latest daily close" in pred.build_user_prompt(data)
+
+
+def test_snapshot_price_present_uses_snapshot(monkeypatch):
+    from datetime import date
+
+    _mock_polygon(
+        monkeypatch,
+        snapshot={"price": 205.5, "prev_close": 200.0},
+        details={"name": "Apple Inc.", "market_cap": 1.0,
+                 "shares_outstanding": None, "sic_description": None},
+        dated_closes=[(date(2026, 12, 10), 190.0)],
+    )
+    data = pred.fetch_market_data("AAPL")
+    assert data["current_price"] == 205.5
+    assert data["price_note"] is None
+
+
+def test_no_price_anywhere_but_name_503(monkeypatch):
+    _mock_polygon(
+        monkeypatch,
+        snapshot={},
+        details={"name": "Apple Inc.", "market_cap": 1.0,
+                 "shares_outstanding": None, "sic_description": None},
+        dated_closes=[],
+    )
+    with pytest.raises(pred.PredictorError) as exc:
+        pred.fetch_market_data("AAPL")
+    assert exc.value.status_code == 503
 
 
 def test_endpoint_with_mocks(monkeypatch):

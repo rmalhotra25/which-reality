@@ -13,6 +13,7 @@ import TickerLookupTab from './tabs/TickerLookupTab'
 import CoveredCallsTab from './tabs/CoveredCallsTab'
 import TodayBookTab from './tabs/TodayBookTab'
 import AIPicksTab from './tabs/AIPicksTab'
+import PredictorTab from './tabs/PredictorTab'
 
 const TABS = [
   { id: 'today',       label: '📖 Today\u2019s Book' },
@@ -27,6 +28,7 @@ const TABS = [
   { id: 'alerts',       label: '🔔 Setup Alerts' },
   { id: 'lookup',       label: '🔍 Ticker Lookup' },
   { id: 'coveredcalls', label: '🔒 Covered Calls' },
+  { id: 'predictor',    label: '🔮 Predictor' },
 ]
 
 class TabErrorBoundary extends Component {
@@ -133,6 +135,7 @@ export default function App() {
           {activeTab === 'alerts'       && <AlertsTab />}
           {activeTab === 'lookup'       && <TickerLookupTab />}
           {activeTab === 'coveredcalls' && <CoveredCallsTab />}
+          {activeTab === 'predictor' && <PredictorTab />}
         </TabErrorBoundary>
       </main>
     </div>

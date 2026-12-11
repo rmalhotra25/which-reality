@@ -147,7 +147,7 @@ from auth import AuthMiddleware  # noqa: E402
 app.add_middleware(AuthMiddleware)
 
 from routers import options, wheel  # noqa: E402
-from routers import market, account, performance, watchlist, champions, covered_calls, covered_call_picks, scanner, options_flow, discovery, dcf, cef, dividend_path, twelve_step, iv_history, alerts, book, challenge, rules, lookup, today, ai_picks, story, recommendation, top_stocks, search  # noqa: E402
+from routers import market, account, performance, watchlist, champions, covered_calls, covered_call_picks, scanner, options_flow, discovery, dcf, cef, dividend_path, twelve_step, iv_history, alerts, book, challenge, rules, lookup, today, ai_picks, story, recommendation, top_stocks, search, predictor  # noqa: E402
 
 app.include_router(options.router, prefix="/api/options", tags=["Options"])
 app.include_router(wheel.router, prefix="/api/wheel", tags=["Wheel Strategy"])
@@ -177,6 +177,7 @@ app.include_router(recommendation.router)
 app.include_router(top_stocks.router)
 app.include_router(search.router)
 app.include_router(ai_picks.router)
+app.include_router(predictor.router)
 
 
 @app.get("/api/health", tags=["Health"])

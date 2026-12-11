@@ -114,11 +114,16 @@ def fetch_market_data(ticker: str) -> dict:
 
     Mapping to existing polygon_client methods:
     - get_ticker_snapshot: current price (day close, prev close fallback)
+    - get_dated_closes: daily closes for 1m/3m/1y performance, and
+      the price fallback when the snapshot has no price. On the
+      Options Starter plan the stocks snapshot can come back empty
+      or zeroed while daily aggregates still work (the rest of the
+      app prices from aggregates), so the latest daily close is
+      used as the delayed current price and labeled as such.
     - get_ticker_details: company name, market cap, SIC description
       (used as industry; the wrapper exposes no sector, so sector
       stays null and is listed as missing)
     - get_financials: latest annual revenue and net income
-    - get_dated_closes: daily closes for 1m/3m/1y performance
     EPS is net income divided by weighted shares outstanding, and
     P/E is price divided by EPS, only when every input was retrieved.
     """
@@ -134,7 +139,32 @@ def fetch_market_data(ticker: str) -> dict:
         raise PredictorError(
             503, "Market data is unavailable right now. Try again shortly.")
 
+    try:
+        dated_closes = polygon_client.get_dated_closes(ticker, days=380) or []
+    except Exception:
+        dated_closes = []
+
     price = _num(snapshot.get("price")) or _num(snapshot.get("prev_close"))
+    price_note = None
+    data_as_of = datetime.now(timezone.utc).isoformat()
+    if not price:
+        # Snapshot empty or zeroed (seen live on Options Starter for
+        # liquid tickers): fall back to the latest daily close from
+        # aggregates, the same source other tabs price from.
+        for close_date, close in reversed(dated_closes):
+            close = _num(close)
+            if close:
+                price = close
+                date_label = (
+                    close_date.isoformat()
+                    if hasattr(close_date, "isoformat")
+                    else str(close_date))
+                data_as_of = date_label
+                price_note = (
+                    "Current price is the latest daily close retrieved "
+                    f"from Polygon aggregates ({date_label}, delayed), "
+                    "because the snapshot endpoint returned no price.")
+                break
     if not price and not details.get("name"):
         raise PredictorError(
             404, f"No market data found for ticker {ticker}. "
@@ -151,10 +181,6 @@ def fetch_market_data(ticker: str) -> dict:
             raise PredictorError(
                 429, "Polygon rate limit reached. Wait a minute and try again.")
         financials = {}
-    try:
-        dated_closes = polygon_client.get_dated_closes(ticker, days=380) or []
-    except Exception:
-        dated_closes = []
 
     revenue = _num(financials.get("revenue"))
     net_income = _num(financials.get("net_income"))
@@ -184,7 +210,8 @@ def fetch_market_data(ticker: str) -> dict:
         "ticker": ticker,
         "company_name": details.get("name") or "",
         "current_price": round(price, 2),
-        "data_as_of": datetime.now(timezone.utc).isoformat(),
+        "data_as_of": data_as_of,
+        "price_note": price_note,
         "fundamentals": fundamentals,
     }
 
@@ -208,6 +235,7 @@ def build_user_prompt(data: dict) -> str:
         f"Company name: {data['company_name'] or 'not available'}",
         f"Current price (delayed): {data['current_price']}",
         f"Data as of: {data['data_as_of']}",
+        f"Price note: {data.get('price_note') or 'snapshot price'}",
         f"Sector: {f['sector']}",
         f"Industry: {f['industry']}",
         f"Market cap: {f['market_cap']}",
@@ -330,6 +358,8 @@ def build_response(data: dict, model: dict) -> dict:
                 "high": round((band["high"] / price - 1) * 100, 2),
             }
     limitations = _string_list(model, "data_limitations")
+    if data.get("price_note") and data["price_note"] not in limitations:
+        limitations.insert(0, data["price_note"])
     missing = data["fundamentals"]["missing_fields"]
     if missing:
         note = ("Fields not available from Polygon and left blank: "

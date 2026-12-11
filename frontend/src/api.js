@@ -189,6 +189,13 @@ export const api = {
     companies: (q) =>
       request(`/api/search?q=${encodeURIComponent(q)}`, { timeoutMs: 10000 }),
   },
+  predictor: {
+    // A Claude scenario call can take a while, allow 120s.
+    run: (ticker) =>
+      request('/api/predictor', {
+        method: 'POST', body: { ticker }, timeoutMs: 120000,
+      }),
+  },
   recommendation: {
     get: (ticker) =>
       request(`/api/recommendation/${encodeURIComponent(ticker)}`),
